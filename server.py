@@ -61,12 +61,6 @@ def initialize_database():
     db.close()
 
 
-def normalize_date(value):
-    """Convert the English user format MM/DD/YYYY to YYYY-MM-DD for storage."""
-    parsed = datetime.strptime(value.strip(), "%m/%d/%Y")
-    return parsed.strftime("%Y-%m-%d")
-
-
 def page(title, body):
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -91,8 +85,8 @@ def home_page(message=""):
     body = f"""{notice}<div class="card"><h2>Search Available Rooms</h2>
 <form method="post" action="/search">
 <label>City</label><input name="city" placeholder="Gaza" required>
-<label>Check-in Date (MM/DD/YYYY)</label><input type="text" name="check_in" placeholder="12/10/2026" pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}" title="Use MM/DD/YYYY, for example 12/10/2026" required>
-<label>Check-out Date (MM/DD/YYYY)</label><input type="text" name="check_out" placeholder="12/12/2026" pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}" title="Use MM/DD/YYYY, for example 12/12/2026" required>
+<label>Check-in Date</label><input type="date" name="check_in" required>
+<label>Check-out Date</label><input type="date" name="check_out" required>
 <label>Number of Guests</label><input type="number" name="guests" min="1" value="1" required>
 <button type="submit">Search Rooms</button></form></div>
 <div class="card"><a class="button" href="/reservations">View Reservations</a></div>"""
@@ -135,15 +129,7 @@ class HotelHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         form = self.read_form()
         if self.path == "/search":
-            city = form.get("city", "").strip(); guests = int(form.get("guests", "1"))
-            try:
-                check_in = normalize_date(form.get("check_in", ""))
-                check_out = normalize_date(form.get("check_out", ""))
-                if check_out <= check_in:
-                    raise ValueError
-            except ValueError:
-                self.send_html(page("Invalid Date", "<div class='card error'><h2>Invalid dates</h2><p>Please use MM/DD/YYYY, for example 12/10/2026, and make sure check-out is after check-in.</p><a class='button' href='/'>Back to Search</a></div>"), 400)
-                return
+            city = form.get("city", "").strip(); check_in = form.get("check_in", ""); check_out = form.get("check_out", ""); guests = int(form.get("guests", "1"))
             db = get_db()
             rooms = db.execute("""SELECT rooms.*, hotels.name AS hotel_name, hotels.city FROM rooms JOIN hotels ON hotels.id=rooms.hotel_id
                 WHERE lower(hotels.city)=lower(?) AND rooms.capacity>=?
@@ -151,9 +137,7 @@ class HotelHandler(BaseHTTPRequestHandler):
             db.close()
             cards = "".join(f"""<div class='room'><h3>{html.escape(r['hotel_name'])}</h3><p>{html.escape(r['room_type'])} | Capacity: {r['capacity']} | ${r['price']:.2f}/night</p>
 <form method='post' action='/reserve'><input type='hidden' name='room_id' value='{r['id']}'><input type='hidden' name='check_in' value='{html.escape(check_in)}'><input type='hidden' name='check_out' value='{html.escape(check_out)}'><input type='hidden' name='guests' value='{guests}'><label>Your Name</label><input name='guest_name' required><label>Email</label><input type='email' name='email' required><button type='submit'>Reserve Room</button></form></div>""" for r in rooms)
-            display_in = datetime.strptime(check_in, "%Y-%m-%d").strftime("%m/%d/%Y")
-            display_out = datetime.strptime(check_out, "%Y-%m-%d").strftime("%m/%d/%Y")
-            body = f"<div class='card'><h2>Available Rooms</h2><p>Search: {html.escape(city)}, {display_in} to {display_out}</p>" + (f"<div class='grid'>{cards}</div>" if cards else "<div class='error'>No available rooms found. Try another search.</div>") + "<a class='button' href='/'>New Search</a></div>"
+            body = f"<div class='card'><h2>Available Rooms</h2><p>Search: {html.escape(city)}, {check_in} to {check_out}</p>" + (f"<div class='grid'>{cards}</div>" if cards else "<div class='error'>No available rooms found. Try another search.</div>") + "<a class='button' href='/'>New Search</a></div>"
             self.send_html(page("Available Rooms", body))
         elif self.path == "/reserve":
             db = get_db(); db.execute("INSERT INTO reservations (room_id,guest_name,email,check_in,check_out,guests,created_at) VALUES (?,?,?,?,?,?,?)", (form["room_id"], form["guest_name"].strip(), form["email"].strip(), form["check_in"], form["check_out"], form["guests"], datetime.now().isoformat(timespec="seconds"))); db.commit(); db.close()
