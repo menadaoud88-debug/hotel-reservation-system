@@ -32,20 +32,6 @@ http://localhost:8000
 
 The SQLite database file is created automatically the first time the application runs.
 
-## Date format
-
-Enter dates in English format:
-
-```text
-MM/DD/YYYY
-```
-
-Example:
-
-```text
-12/10/2026
-```
-
 ## Project information
 
 - Student: Mena Marwan Daoud
